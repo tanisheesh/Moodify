@@ -1,10 +1,12 @@
 node_modules
-.env
-.env.local
-.env.*.local
+.env*
+!.env.example
 .next
+.vercel
 out
 build
 *.log
 *.tsbuildinfo
+test-results/
+playwright-report/
 brag-output/
