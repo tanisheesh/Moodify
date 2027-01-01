@@ -10,8 +10,8 @@ For local development, see [SETUP.md](SETUP.md).
 
 | Component | Host / Service | Region & Runtime | Configured Limits / Quotas |
 |---|---|---|---|
-| Web app, Server Actions & OAuth API routes | Vercel | Recommended `bom1` · Node.js `22.x` · Next.js 16 App Router | Serverless timeout bounded by upstream `2.5s–6.5s` `AbortSignal` caps; `vercel.json` edge headers |
-| AI Curation & Title Cleaning | Groq Cloud | External HTTPS API (`openai/gpt-oss-120b` + 5-model cascade) | `10m` cached model catalog · auto-retry on `404`/`429`/`503` |
+| Web app, Server Actions & OAuth API routes | Vercel | Recommended `bom1` · Node.js `22.x` · Next.js App Router | Upstream requests bounded by `AbortSignal` timeouts; `vercel.json` edge headers |
+| AI Curation & Title Cleaning | Groq Cloud | External HTTPS API (`openai/gpt-oss-120b` + 5-model cascade) | `10m` cached model catalog · up to `5` models per request, `20s` each |
 | Music Catalog Resolvers | Spotify Web API · YouTube Music `WEB_REMIX` · JioSaavn · iTunes | External HTTPS APIs | `24h` metadata cache (`86,400s`) · `1h` JioSaavn `320kbps` stream cache (`3,600s`) |
 | DNS & TLS | GoDaddy → Vercel | `moodify.tanisheesh.in` | CNAME → `cname.vercel-dns.com` + automatic Vercel SSL |
 
@@ -28,6 +28,7 @@ Configure all secrets in **Vercel → Project → Settings → Environment Varia
 | `SPOTIFY_CLIENT_SECRET` | ✅ | Vercel → Env Vars (Production & Preview) | High — server-only |
 | `GROQ_MODEL` | ❌ | Vercel → Env Vars (override primary model without deploy) | Low |
 | `SPOTIFY_REDIRECT_URI` | ❌ | Vercel → Env Vars (set explicitly to `https://moodify.tanisheesh.in/api/spotify/callback` if locking production redirect) | Low |
+| `INDEXNOW_KEY` | ❌ | Vercel → Env Vars (Production), and the same value as the GitHub repository variable `INDEXNOW_KEY` | Public by design, served at `/indexnow-key.txt` |
 
 In the **Spotify Developer Dashboard → Settings → Redirect URIs**, ensure `https://moodify.tanisheesh.in/api/spotify/callback` is registered.
 
@@ -47,7 +48,13 @@ In the **Spotify Developer Dashboard → Settings → Redirect URIs**, ensure `h
 
 ---
 
-## 4. Custom Domain & Security Headers
+## 4. Migrations & Backups
+
+Moodify has no database, so a deploy needs no migration and there is nothing to back up.
+
+---
+
+## 5. Custom Domain & Security Headers
 
 `moodify.tanisheesh.in` is wired via:
 
@@ -60,29 +67,38 @@ In the **Spotify Developer Dashboard → Settings → Redirect URIs**, ensure `h
 
 ---
 
-## 5. Post-Deploy Smoke Verification
+## 6. Post-Deploy Smoke Verification
 
 Run immediately after production deploys:
 
 ```bash
-# 1. Landing page returns 200 and serves Moodify studio HTML
-curl -fsS -o /dev/null -w "%{http_code}\n" https://moodify.tanisheesh.in
+# 1. Health endpoint must return 200 and "status":"ok"
+curl -fsS https://moodify.tanisheesh.in/api/health
 
-# 2. Verify security headers from vercel.json are active at the edge
+# 2. Security headers from vercel.json are active
 curl -sI https://moodify.tanisheesh.in | grep -iE "x-frame-options|x-content-type-options|strict-transport-security|referrer-policy|permissions-policy"
 
-# 3. Verify Spotify playlist creation fails closed (401) without OAuth session
-curl -s -o /dev/null -w "%{http_code}\n" -X POST https://moodify.tanisheesh.in/api/spotify/create-playlist -H "Content-Type: application/json" -d '{"uris":["spotify:track:123"]}'
+# 3. Spotify export fails closed (401) without a session
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://moodify.tanisheesh.in/api/spotify/create-playlist -H "Content-Type: application/json" -d '{"uris":[]}'
+
+# 4. Sign-in callback rejects a request without state (400)
+curl -s -o /dev/null -w "%{http_code}\n" "https://moodify.tanisheesh.in/api/spotify/callback?code=x"
+
+# 5. Unknown pages are a real 404
+curl -s -o /dev/null -w "%{http_code}\n" https://moodify.tanisheesh.in/definitely-not-a-page
 ```
+
+The E2E suite can also run against a deployment: `BASE_URL=https://moodify.tanisheesh.in pnpm run test:e2e`. Its `/indexnow-key.txt` check expects `404`, so it fails there once `INDEXNOW_KEY` is set.
 
 Interactive checks:
 - [ ] `https://moodify.tanisheesh.in` loads cleanly on mobile (`375px`) and desktop (`1280px`) with zero console errors
+- [ ] The footer shows `All Systems Functional`
 - [ ] `Mood Curation`: submitting a mood + genres returns 5 tracks with artwork, previews, and exact direct links (`Spotify`, `YT Music`, `JioSaavn`)
-- [ ] `Playlist Exporter`: testing one of the 4 sample playlists matches tracks and enables `Open YT Music Playlist` and `Play JioSaavn Playlist`
+- [ ] `Playlist Exporter`: testing one of the 4 sample playlists matches tracks and enables `Open YT Music Playlist` and `Play in Browser`
 
 ---
 
-## 6. Rollback Procedure
+## 7. Rollback Procedure
 
 | Layer | Rollback Action |
 |---|---|
@@ -92,20 +108,23 @@ Interactive checks:
 
 ---
 
-## 7. Incident & Quota Runbooks
+## 8. Incident & Quota Runbooks
 
 | Incident | Immediate Action |
 |---|---|
 | **Groq `404` / `429` / `503` spike** | Verify fallback chain logs; set `GROQ_MODEL` env var on Vercel to an active unthrottled model (e.g. `qwen/qwen3.8-27b` or `openai/gpt-oss-20b`) and redeploy |
 | **Spotify `Save to My Spotify` fails (`403` / redirect error)** | Verify user's Spotify email is allowlisted under Spotify Dashboard → **User Management** (required in Development Mode) and confirm `https://moodify.tanisheesh.in/api/spotify/callback` is registered |
-| **Upstream playlist importer breaks (Spotify embed / YT `WEB_REMIX` / Apple `serialized-server-data`)** | Check Vercel Logs for parser error message; inspect upstream response markup/JSON shape and patch the isolated importer in `src/lib/playlist-converter.ts` |
+| **Upstream playlist importer breaks (Spotify embed / YT `WEB_REMIX` / Apple `serialized-server-data`)** | Check Vercel Logs for parser error message; inspect upstream response markup/JSON shape and patch the importer in `src/lib/importers/` |
+| **JioSaavn answers `403` / `429`** | JioSaavn is blocking the server's IP address. Other platforms keep working; wait for the block to end |
 | **Suspected secret leak** | Revoke `GROQ_API_KEY` or rotate `SPOTIFY_CLIENT_SECRET` immediately in vendor dashboard → update Vercel env vars → redeploy → confirm Gitleaks & Secret Scanning pass |
 
 ---
 
-## 8. Monitoring & Automated Maintenance
+## 9. Monitoring & Automated Maintenance
 
 - **Logs:** Vercel → Project → Logs
+- **Status:** `/api/health` checks configuration only, without spending API quota. The footer shows its result.
+- **Search indexing:** `seo-ping.yml` submits the sitemap to IndexNow after a production deploy. It stays inactive until the repository variable `INDEXNOW_KEY` is set.
 - **Automated Hygiene:** Renovate (`Yantra [bot]`), CodeQL, Gitleaks secret scanning, PR Dependency Review, and weekly Maintenance Report run via `.github/workflows/`.
 
 ---

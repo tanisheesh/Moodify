@@ -2,22 +2,45 @@
 
 All notable changes to **Moodify** are documented here.
 
+This format is based on [Keep a Changelog](https://keepachangelog.com), and versions have two numbers: `MAJOR.MINOR`, starting at `1.0`.
+
 ---
 
 ## [Unreleased]
 
+---
+
+## [1.1] — 2027-01-02
+
 ### ✨ Added
+- Privacy, Terms, 404, and error pages, and a footer with a live status check
+- `/api/health`, an OpenAPI description at `/api/openapi.json`, and interactive docs at `/api-docs`
+- `/llms.txt`, an IndexNow key route, per-page canonical URLs, and crawler rules for AI search
+- Unit, integration, and browser tests with accessibility checks at `375px` and `1280px`, plus Biome linting and formatting
 - Dynamic OpenGraph (`opengraph-image.tsx`) and Twitter (`twitter-image.tsx`) social cards, XML sitemap (`sitemap.ts`), crawler rules (`robots.txt`), PWA web manifest (`manifest.webmanifest`), vector icon (`icon.svg`), and JSON-LD `WebApplication` schema
 - HTTP security headers configuration via `vercel.json` (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Strict-Transport-Security`)
 - Runtime agent engineering guidelines (`AGENTS.md`), CodeRabbit PR review configuration (`.coderabbit.yaml`), CodeQL SAST, Gitleaks secret scanning, PR dependency review, PR auto-labeler, release workflow, and Renovate automation
 
 ### ♻️ Changed
+- Split the studio page, playlist converter, catalog resolvers, and playlist importers into focused modules under 300 lines
+- The home page is now server-rendered, so its text is readable without JavaScript
+- Spotify exports use the `/v1/playlists/{id}/items` endpoint
 - Standardized shared music and playlist TypeScript contracts in `src/types/music.ts`, centralized Groq client & 10-minute model list cache in `src/lib/groq.ts`, and unified cross-component playback synchronization (`moodify:audio-play` event in `src/lib/utils.ts`)
 
 ### 🐛 Fixed
+- The link to a created Spotify playlist no longer disappears when the page updates
+- Switching tabs keeps your results and stops audio from the hidden tab
+- Errors stay visible next to the form, and small text meets WCAG AA contrast
+- The animation-heavy parts of the page respect the reduced-motion setting
 - Fixed Spotify OAuth popup lifecycle listener cleanup and token relay in `SaveToSpotifyButton` so concurrent audio players pause cleanly and expired sessions recover reliably
 
 ### 🔒 Security
+- The Spotify sign-in page no longer places query text in HTML or scripts (cross-site scripting)
+- Playlist URLs must use `https:` and an exact platform host, and redirects are checked again before they are followed (server-side request forgery)
+- HTML entities are decoded in one pass, so double-encoded text cannot turn into markup
+- The Spotify sign-in uses a single-use `state` value, and messages between windows are limited to the app's own origin
+- Spotify exports accept only the `httpOnly` cookie and validate the request body, and public actions have rate limits and LLM token and time limits
+- Internal error details are no longer shown to visitors
 - Added `pnpm-workspace.yaml` dependency overrides (`minimatch`, `glob`, `postcss-selector-parser`, `baseline-browser-mapping`) to patch transitive security advisories
 
 ### 💀 Removed
@@ -29,7 +52,7 @@ All notable changes to **Moodify** are documented here.
 
 ---
 
-## [1.0.0] — 2024-06-30
+## 1.0 — 2024-06-30
 
 ### ✨ Added
 - Natural-language mood curation engine powered by Groq LLM inference with dynamic model discovery (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`) and strict Zod response validation
@@ -55,8 +78,8 @@ All notable changes to **Moodify** are documented here.
 
 ---
 
-[Unreleased]: https://github.com/tanisheesh/Moodify/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/tanisheesh/Moodify/releases/tag/v1.0.0
+[Unreleased]: https://github.com/tanisheesh/Moodify/compare/v1.1...HEAD
+[1.1]: https://github.com/tanisheesh/Moodify/releases/tag/v1.1
 
 ---
 

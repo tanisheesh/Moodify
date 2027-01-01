@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.svg" width="64" height="64" alt="Moodify logo">
+  <img src="docs/assets/logo.svg" width="64" height="64" alt="Moodify logo">
 </p>
 
 <h1 align="center">Moodify</h1>
@@ -9,21 +9,26 @@
 </p>
 
 <p align="center">
-  <a href="https://moodify.tanisheesh.in">
-    <img src="https://img.shields.io/badge/live_demo-visit-E11D48?style=flat-square" alt="Live Demo">
-  </a>
-  <a href="https://github.com/tanisheesh/Moodify/actions/workflows/ci.yml">
-    <img src="https://github.com/tanisheesh/Moodify/actions/workflows/ci.yml/badge.svg" alt="CI">
-  </a>
-  <a href="https://github.com/tanisheesh/Moodify/actions/workflows/codeql.yml">
-    <img src="https://github.com/tanisheesh/Moodify/actions/workflows/codeql.yml/badge.svg" alt="CodeQL">
-  </a>
-  <img src="https://img.shields.io/badge/Next.js-black?style=flat-square&logo=next.js" alt="Next.js">
+  <a href="https://moodify.tanisheesh.in"><strong>Live Demo</strong></a> ·
+  <a href="https://moodify.tanisheesh.in/api-docs">API Docs</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/SETUP.md">Setup</a> ·
+  <a href="docs/DECISIONS.md">Decisions</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/tanisheesh/Moodify/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/tanisheesh/Moodify/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
+  <a href="https://github.com/tanisheesh/Moodify/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/tanisheesh/Moodify/codeql.yml?branch=main&style=flat-square&logo=github&logoColor=white&label=CodeQL" alt="CodeQL"></a>
+  <img src="https://img.shields.io/badge/Next.js-000000?style=flat-square&logo=next.js&logoColor=white" alt="Next.js">
   <img src="https://img.shields.io/badge/React-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React">
   <img src="https://img.shields.io/badge/TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript">
+  <img src="https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS">
   <img src="https://img.shields.io/badge/Spotify_API-1DB954?style=flat-square&logo=spotify&logoColor=white" alt="Spotify API">
   <img src="https://img.shields.io/badge/Groq-F55036?style=flat-square" alt="Groq">
-  <img src="https://img.shields.io/badge/license-GPL--3.0-E11D48?style=flat-square" alt="License">
+  <img src="https://img.shields.io/badge/License-GPL--3.0-E11D48?style=flat-square" alt="License">
+  <a href="https://github.com/sponsors/tanisheesh"><img src="https://img.shields.io/badge/Sponsor-GitHub_Sponsors-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white" alt="Sponsor"></a>
+  <a href="https://buymeacoffee.com/tanisheesh"><img src="https://img.shields.io/badge/Buy_Me_a_Coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black" alt="Buy Me a Coffee"></a>
+  <img src="https://komarev.com/ghpvc/?username=tanisheesh-Moodify&style=flat-square&color=06b6d4&label=views" alt="Views">
 </p>
 
 ---
@@ -38,10 +43,10 @@ Streaming platforms surface playlists built from historical listening habits rat
 
 ## What you get
 
-- **Natural-language mood curation & 126-genre palette** — Describe how right now feels, pick a language, and filter 126 genres to receive 5 curated tracks, 2 playlist directions, and curator liner notes.
-- **Exact direct platform links (zero `/search` redirects)** — Server-side parallel resolution matches every track and playlist to its canonical URL on **Spotify**, **YouTube Music**, **JioSaavn**, and **Apple Music**.
-- **Cross-platform playlist converter & exporter** — Import up to 50 tracks from any public Spotify, YouTube Music, JioSaavn, or Apple Music playlist URL, clean noisy video titles via Groq AI, and export in one click.
-- **In-app 320kbps HD queue player & Spotify studio dock** — Preview tracks on album sleeves, stream full tracks back-to-back via JioSaavn's authenticated `320kbps` AAC stream, or launch the docked Spotify player.
+- **Natural-language mood curation** — Describe how right now feels, pick a language, and choose from 126 genres to get 5 tracks, 2 playlist directions, and curator liner notes.
+- **Direct platform links instead of search pages** — The server matches tracks to their own pages on **Spotify**, **YouTube Music**, **JioSaavn**, and **Apple Music**, and shows only the links it found.
+- **Playlist converter and exporter** — Import up to 50 tracks from a public Spotify, YouTube Music, JioSaavn, or Apple Music playlist, clean noisy video titles with an LLM, and export in one click.
+- **In-app playback** — Preview tracks on their covers, play a converted playlist as a queue, or open the docked Spotify player. Only one source plays at a time.
 
 ---
 
@@ -49,12 +54,12 @@ Streaming platforms surface playlists built from historical listening habits rat
 
 | Metric | Value | Source |
 |---|---|---|
-| Sonic palette & presets | `126` genres · `7` language pills · `5` mood scenarios | `src/config/genres.ts`, `src/app/page.tsx` |
-| Curation output budget | `5` verified tracks + `2` playlist directions per query | `src/ai/flows/interpret-mood.ts` |
-| Playlist conversion cap | Up to `50` tracks in `10`-track parallel batches (`100` URI Spotify export max) | `src/lib/playlist-converter.ts`, `src/app/api/spotify/create-playlist/route.ts` |
-| Upstream fetch timeouts | `2.5s–4.0s` per track resolver · `6.0s–6.5s` per playlist importer | `src/lib/music-platforms.ts`, `src/lib/playlist-converter.ts` |
-| Caching & token windows | `24h` track metadata · `1h` JioSaavn 320kbps auth · `10m` Groq model list | `src/lib/music-platforms.ts`, `src/lib/groq.ts` |
-| LLM fallback chain | `5` ordered candidate models + live `models.list()` discovery | `src/lib/groq.ts` |
+| Sonic palette & presets | `126` genres · `7` languages plus custom input · `5` mood scenarios | `src/config/genres.ts`, `src/config/studio.ts` |
+| Curation output | `5` tracks + `2` playlist directions per query | `src/ai/flows/interpret-mood.ts` |
+| Conversion cap | `50` tracks in parallel batches of `10` · `100` tracks per Spotify export | `src/lib/playlist-converter.ts`, `src/app/api/spotify/create-playlist/route.ts` |
+| Upstream timeouts | `2.5–4s` per catalog request · `6–6.5s` per playlist import request · `20s` per LLM attempt | `src/lib/platforms/`, `src/lib/importers/`, `src/lib/groq.ts` |
+| Rate limits per client and server instance | `10` curations · `6` conversions · `10` exports per minute | `src/app/actions.ts`, `src/app/converter-actions.ts`, `src/app/api/spotify/create-playlist/route.ts` |
+| Automated tests | `74` unit and integration tests · `14` E2E tests at 2 viewports, with axe checks | `tests/` |
 
 ---
 
@@ -62,26 +67,30 @@ Streaming platforms surface playlists built from historical listening habits rat
 
 | Layer | Tech |
 |---|---|
-| Frontend | Next.js 16.4 (App Router, Turbopack) · React 19.3 · TypeScript 7 · Tailwind CSS 3.4 · Radix UI · Geist |
-| AI & Curation | Groq SDK 1.6 (`openai/gpt-oss-120b` primary + dynamic model discovery & fallback) · Zod 4.6 |
-| Platform Resolvers | Spotify Web API & OAuth 2.0 · YouTube Music `WEB_REMIX` API · JioSaavn API (`320kbps` stream) · iTunes Search API |
-| Infra & Security | Vercel (`vercel.json` security headers) · GitHub Actions CI · CodeQL · Gitleaks · Renovate |
+| Frontend | Next.js (App Router) · React · TypeScript · Tailwind CSS · Radix UI · Geist |
+| AI & Curation | Groq SDK with model discovery and fallback · Zod |
+| Platform Resolvers | Spotify Web API & OAuth 2.0 · YouTube Music · JioSaavn · iTunes Search API |
+| Quality | Vitest · Playwright · axe-core · Biome |
+| Infra & Security | Vercel · GitHub Actions · CodeQL · Gitleaks · Renovate |
 
 ---
 
 ## Engineering Decisions
 
-**Why resolve exact track and playlist IDs server-side across 4 platforms instead of linking to `/search?q=`?**
-Client-side search URLs force listeners to hunt through results manually and break when regional catalogs differ. Resolving Spotify `/v1/search`, YouTube Music's `WEB_REMIX` Song catalog (`EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D`), JioSaavn `search.getResults`, and Apple iTunes in parallel via `Promise.all` surfaces verified direct links, official cover art, and playable streams in one server round-trip.
+**Why resolve track and playlist IDs on the server instead of linking to `/search?q=`?**
+Search links make listeners hunt through results and break when regional catalogs differ. Looking up four catalogs in parallel returns direct links, cover art, and playable audio in one server round trip, and a miss on one catalog never hides the others.
 
-**Why use YouTube Music's `WEB_REMIX` JSON endpoint and `watch_videos` redirect inspection over HTML scraping?**
-Scraping `www.youtube.com/results` downloads ~1.5 MB of HTML per track and triggers IP throttling after ~5 concurrent requests. Querying `music.youtube.com/youtubei/v1/search` exchanges ~15 KB of JSON with zero batch throttling across 50-track conversions, while inspecting the `302 Location` header of `youtube.com/watch_videos?video_ids=...` yields a `TLGG...` playlist ID with zero OAuth or quota cost.
+**Why use YouTube Music's JSON endpoint and the `watch_videos` redirect?**
+Scraping YouTube's result pages moves far more data per track and is throttled quickly. The JSON search endpoint returns official songs, and the redirect of `watch_videos?video_ids=...` yields a playable playlist without OAuth or API quota.
 
-**Why dynamic Groq model discovery (`client.models.list()`) with a 5-model fallback chain?**
-Hardcoding a single model slug breaks production when a provider deprecates a model family. Caching `client.models.list()` for 10 minutes and cascading across `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`, `qwen/qwen3.6-27b`, and `llama-3.3-70b-versatile` on `404`/`429`/`503` keeps curation online without code deploys.
+**Why discover Groq models at runtime?**
+A single hardcoded model breaks production when the provider retires it. Moodify caches the live model list for 10 minutes and tries up to 5 models on missing-model, rate-limit, timeout, or invalid-output errors.
 
-**What would you do differently in v2?**
-Move the 50-track playlist conversion loop to a Server-Sent Events (SSE) endpoint so each matched track streams into the UI progressively, and add a Vitest + Playwright `@axe-core/playwright` suite plus Upstash rate limiting on Server Actions.
+**Why does the Spotify token never reach page scripts?**
+It is stored in an `httpOnly` cookie. The sign-in popup reports only success or failure to its own origin, and a random `state` value ties the callback to the browser that started it.
+
+**What would you improve next?**
+Stream each converted batch to the page as it finishes, and move the per-instance rate limits to a shared store once traffic needs a global quota.
 
 ---
 
@@ -89,14 +98,15 @@ Move the 50-track playlist conversion loop to a Server-Sent Events (SSE) endpoin
 
 | Document | Description |
 |---|---|
-| [PRD](docs/PRD.md) | Product requirements — quantified impact, acceptance criteria, edge cases, unit economics |
-| [Architecture](docs/ARCHITECTURE.md) | System topology (Mermaid), API & Server Action contracts, caching, LLM design, scale ceilings |
-| [Decisions](docs/DECISIONS.md) | Technical ADRs — comparison matrices, tradeoffs, and reversal triggers |
-| [Setup](docs/SETUP.md) | Local dev onboarding, env var matrix, verification commands, and troubleshooting |
-| [Deploy](docs/DEPLOY.md) | Production topology, custom domain, smoke checks, rollback, and incident runbooks |
-| [Contributing](CONTRIBUTING.md) | Branching, emoji commit style, and PR checklist |
-| [Changelog](CHANGELOG.md) | Release history mapped to commit history |
-| [Security](SECURITY.md) | Vulnerability reporting policy and security scope |
+| [PRD](docs/PRD.md) | Product requirements — impact, acceptance criteria, edge cases, quota budget |
+| [Architecture](docs/ARCHITECTURE.md) | System topology, API & Server Action contracts, caching, LLM design, scale ceilings |
+| [Decisions](docs/DECISIONS.md) | Technical ADRs — comparison tables, tradeoffs, and reversal triggers |
+| [Setup](docs/SETUP.md) | Local development, env vars, tests, and troubleshooting |
+| [Deploy](docs/DEPLOY.md) | Production topology, smoke checks, rollback, and incident runbooks |
+| [Contributing](CONTRIBUTING.md) | Branching, PR gates, commit style, and AI contribution rules |
+| [Changelog](CHANGELOG.md) | Release history |
+| [Security](SECURITY.md) | Vulnerability reporting SLAs, automated controls, and Safe Harbor |
+| [Accessibility](ACCESSIBILITY.md) | WCAG AA target, test coverage, and barrier reporting |
 
 ---
 

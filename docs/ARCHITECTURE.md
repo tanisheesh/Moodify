@@ -2,16 +2,16 @@
 
 ---
 
-## 1. Stack & Runtime Versions
+## 1. Stack & Runtime
 
-| Layer | Technology & Exact Version | Runtime / Region / Notes |
+| Layer | Technology | Runtime / Region / Notes |
 |---|---|---|
-| Framework | Next.js `^16.4.6` (App Router, Turbopack) · TypeScript `^7.0.2` | Vercel Serverless · Node.js `22.x` · `pnpm` |
-| UI & Styling | React `^19.3.1` · Tailwind CSS `^3.4.19` · Radix UI (`slot ^1.5.0`, `toast ^1.3.1`) · `lucide-react ^1.72.0` · `geist ^1.9.2` | Dark studio theme (`#09090b` / `#E11D48`), responsive `320px–1440px+` |
-| Validation | Zod `^4.6.7` | Server Action input & LLM structured output schemas |
-| AI / LLM | Groq SDK `^1.6.0` (`openai/gpt-oss-120b` primary + 5-model fallback chain) | Server-only JSON mode, `10m` model catalog cache |
-| Platform Resolvers | Spotify Web API & OAuth 2.0 · YouTube Music `WEB_REMIX` · JioSaavn API · iTunes Search API | `Promise.all` parallel lookups, `2.5s–6.5s` `AbortSignal` timeouts |
-| Security & CI | `vercel.json` HTTP headers · GitHub Actions CI (`typecheck` + `build`) · CodeQL · Gitleaks · Renovate | `httpOnly` `sameSite: "lax"` OAuth cookie |
+| Framework | Next.js (App Router, Turbopack) · TypeScript (`strict`) | Vercel Functions · Node.js · `pnpm` |
+| UI & Styling | React · Tailwind CSS · Radix UI (`slot`, `toast`) · `lucide-react` · Geist | Dark studio theme (`#09090b` / `#E11D48`), tested at `375px` and `1280px` |
+| Validation | Zod | Server Action input, API bodies, and LLM output |
+| AI / LLM | Groq SDK, up to `5` model attempts per request | JSON mode, `20s` per attempt, `10m` model list cache |
+| Platform Resolvers | Spotify Web API & OAuth 2.0 · YouTube Music · JioSaavn · iTunes Search API | Parallel lookups with `AbortSignal` timeouts |
+| Testing & Security | Vitest · Playwright · axe-core · Biome · CodeQL · Gitleaks · Renovate | Run by GitHub Actions |
 
 ---
 
@@ -19,8 +19,8 @@
 
 ```mermaid
 flowchart LR
-  Browser[Browser Studio UI<br/>page.tsx · PlaylistConverter] -->|Server Actions| Next[Next.js 16 App Router<br/>actions.ts · converter-actions.ts]
-  Browser -->|OAuth Popup & Export| SpotifyRoutes[/api/spotify/*<br/>login · callback · create-playlist]
+  Browser[Browser Studio UI<br/>studio.tsx] -->|Server Actions| Next[Next.js App Router<br/>actions.ts · converter-actions.ts]
+  Browser -->|OAuth Popup & Export| SpotifyRoutes["/api/spotify/*<br/>login · callback · create-playlist"]
   Next -->|JSON Mode + models.list| Groq[Groq Cloud API]
   Next -->|Parallel Catalog Lookup| SpotifyAPI[Spotify Web API<br/>client_credentials]
   Next -->|WEB_REMIX JSON + watch_videos| YTMusic[YouTube Music API]
@@ -32,50 +32,44 @@ flowchart LR
 ```text
 src/
   app/
-    page.tsx                            Main studio UI (Mood Curation + Playlist Exporter + Spotify dock)
-    layout.tsx                          Root layout, Geist fonts, JSON-LD WebApplication schema, OpenGraph metadata
-    globals.css                         Dark studio theme tokens, splash/wave/fade animations
-    opengraph-image.tsx                 Dynamic 1200x630 OpenGraph PNG card
-    twitter-image.tsx                   Re-exported 1200x630 Twitter card
-    robots.ts                           Crawler rules (/robots.txt, disallows /api/)
-    sitemap.ts                          XML sitemap (/sitemap.xml)
-    manifest.ts                         PWA web manifest (/manifest.webmanifest)
-    icon.svg                            Vector brand icon
-    actions.ts                          Server Action: fetchRecommendations (Zod input -> AI -> 4-platform enrichment -> TLGG link)
-    converter-actions.ts                Server Action: convertPlaylistAction (URL -> import -> AI clean -> batch enrich)
-    api/spotify/
-      login/route.ts                    GET: Redirects popup to accounts.spotify.com/authorize
-      callback/route.ts                 GET: Exchanges auth code, sets httpOnly cookie, posts result to window.opener
-      create-playlist/route.ts          POST: Creates private Spotify playlist & inserts up to 100 track URIs
-  ai/flows/
-    interpret-mood.ts                   Mood curation prompt, response normalizer, Zod schemas & enrichment wiring
-  types/
-    music.ts                            Canonical TypeScript interfaces (Song, Playlist, PlaylistConversionResult, ActionResponse)
+    page.tsx                  Server-rendered home page: JSON-LD, splash screen, studio, footer
+    actions.ts                Server Action: fetchRecommendations
+    converter-actions.ts      Server Action: convertPlaylistAction
+    api/health/               GET: configuration status, 200 or 503
+    api/openapi.json/         GET: OpenAPI description (src/lib/openapi-spec.ts)
+    api/spotify/              login, callback, create-playlist
+    api-docs/                 Interactive API reference
+    privacy/, terms/          Legal pages
+    not-found.tsx, error.tsx  404 page and error boundary
+    robots.ts, sitemap.ts, manifest.ts, llms.txt/, indexnow-key.txt/
+    opengraph-image.tsx, twitter-image.tsx, icon.svg
+  ai/flows/interpret-mood.ts  Curation prompt, output normaliser, Zod schema, enrichment
   lib/
-    groq.ts                             Server-only Groq client factory, 10-min model cache, JSON extractor & retry predicate
-    music-platforms.ts                  Parallel exact-link & stream resolver (Spotify, YT Music, JioSaavn, iTunes) + watch_videos
-    playlist-converter.ts               Playlist importers (Spotify embed, YT Music, JioSaavn, Apple Music) + AI title cleaner
-    utils.ts                            cn(), AUDIO_SYNC_EVENT broadcaster, HTML entity decoder, artist extractor, duration formatter
-  components/
-    genre-selector.tsx                  Searchable 126-genre tag selector with selected counter
-    llm-recommendation-card.tsx         Responsive song card with sleeve audio preview & exact platform buttons
-    llm-playlist-card.tsx               Playlist card with inline Spotify iframe toggle & exact links
-    playlist-converter.tsx              Cross-platform playlist exporter & JioSaavn 320kbps continuous queue player
-    save-to-spotify-button.tsx          OAuth popup lifecycle coordinator & playlist creation trigger
-    splash-screen.tsx                   3.2s animated splash screen (fade-out 550ms)
-    loading-animation.tsx               5-bar equalizer wave loading indicator
-    footer.tsx                          Product footer
-    ui/                                 Domain-agnostic primitives (alert, button, input, textarea, toast, toaster)
-  hooks/
-    use-toast.ts                        Toast notification queue hook
-  config/
-    genres.ts                           126 genre slugs
+    groq.ts                   completeJson(): model discovery, fallback, limits
+    playlist-url.ts           https + exact host allowlist for playlist URLs
+    importers/                One playlist importer per platform
+    platforms/                One catalog resolver per platform
+    music-platforms.ts        Merges the four catalogs for a song or playlist
+    playlist-converter.ts     Import, title cleaning, batched matching, export links
+    clean-track-titles.ts     Optional LLM cleanup of YouTube titles
+    spotify-auth.ts           Credentials, redirect URI, cookies, OAuth state
+    spotify-auth-page.ts      Popup result page with a strict CSP
+    spotify-popup.ts          Browser side of the sign-in popup
+    rate-limit.ts, errors.ts, json.ts, audio.ts, utils.ts
+  components/                 Studio, forms, cards, queue player, page shell, footer
+    ui/                       Domain-agnostic primitives
+  hooks/                      use-audio-preview, use-queue-player, use-toast
+  config/                     genres, studio presets, site metadata
+  types/music.ts              Shared contracts
+tests/
+  unit/, integration/         Vitest, no network
+  e2e/                        Playwright + axe against the production build
 ```
 
 ### Component Boundaries
-- **UI Layer (`src/app/page.tsx`, `src/components/*`):** Manages local form state, tab switching (`curate` vs `converter`), synchronized audio playback via `moodify:audio-play`, and Spotify OAuth popup messaging. Never holds API keys or performs direct upstream catalog fetches.
-- **Action & Route Boundary (`src/app/actions.ts`, `converter-actions.ts`, `api/spotify/*`):** Validates client payloads, invokes server-only orchestrators, manages OAuth cookies, and maps exceptions into typed JSON/action responses.
-- **Orchestration & Platform Layer (`src/ai/flows/*`, `src/lib/*`):** Marked `"use server"` / `"server-only"`. Handles Groq fallback chains, 4-platform parallel enrichment, playlist scraping/parsing, and `TLGG` playlist ID resolution.
+- **UI Layer (`src/components/*`, `src/hooks/*`):** `studio.tsx` owns the tabs and the Spotify dock. Both tabs stay mounted, so results survive a tab switch. Never holds API keys and never calls a catalog.
+- **Action & Route Boundary (`src/app/actions.ts`, `converter-actions.ts`, `api/*`):** Validates input with Zod, applies rate limits, manages OAuth cookies, and turns errors into safe messages.
+- **Orchestration & Platform Layer (`src/ai/flows/*`, `src/lib/*`):** Marked `server-only`. Handles model fallback, catalog lookups, playlist imports, and `TLGG` playlist links.
 
 ---
 
@@ -87,7 +81,7 @@ src/
 sequenceDiagram
   autonumber
   actor U as Listener
-  participant UI as Studio UI (page.tsx)
+  participant UI as Studio UI (mood-studio.tsx)
   participant SA as Server Action (actions.ts)
   participant AI as Groq Flow (interpret-mood.ts)
   participant MP as Platform Engine (music-platforms.ts)
@@ -95,12 +89,12 @@ sequenceDiagram
 
   U->>UI: Enters mood, language, >=1 genres & submits
   UI->>SA: fetchRecommendations(FormData)
-  SA->>SA: RecommendationInputSchema.safeParse()
+  SA->>SA: Zod validation + rate limit (10/min)
   SA->>AI: generateMusicRecommendations({ mood, language, genres })
-  AI->>AI: resolveGroqCandidateModels() (10m cache / models.list())
+  AI->>AI: completeJson() picks models (10m cache / models.list())
   AI->>Ext: Groq chat.completions.create (JSON mode, temp 0.65)
   Ext-->>AI: Raw JSON (5 songs, 2 playlists, analysis)
-  AI->>AI: normalizeRawResponse() + Zod parse
+  AI->>AI: parseCuration() (aliases, duplicates, Zod)
   par Parallel Track & Playlist Enrichment
     AI->>MP: Promise.all(5 songs + 2 playlists)
     MP->>Ext: Spotify /v1/search + YT WEB_REMIX + JioSaavn + iTunes (Promise.all)
@@ -120,7 +114,7 @@ sequenceDiagram
 sequenceDiagram
   autonumber
   actor U as Listener
-  participant UI as PlaylistConverter / SaveToSpotifyButton
+  participant UI as playlist-converter.tsx / SaveToSpotifyButton
   participant CA as convertPlaylistAction
   participant PC as playlist-converter.ts
   participant MP as music-platforms.ts
@@ -130,11 +124,11 @@ sequenceDiagram
   U->>UI: Pastes Spotify / YT / JioSaavn / Apple playlist URL
   UI->>CA: convertPlaylistAction(FormData)
   CA->>PC: convertPlaylistFromUrl(url)
-  PC->>PC: detectPlaylistPlatform(url)
+  PC->>PC: parsePlaylistUrl(url) (https + exact host)
   PC->>SpAPI: Fetch up to 50 source tracks (embed JSON / WEB_REMIX / webapi.get / server-data)
   SpAPI-->>PC: RawPlaylistTrack[] (capped at 50)
   opt Source is YouTube with noisy video titles
-    PC->>SpAPI: Groq cleanTrackTitlesWithAI (temp 0.1)
+    PC->>SpAPI: Groq cleanTrackTitles (temp 0.1)
     SpAPI-->>PC: Normalized { name, artist }[]
   end
   loop Batches of 10 tracks
@@ -147,14 +141,15 @@ sequenceDiagram
   alt User clicks "Save to My Spotify"
     UI->>OAuth: POST /api/spotify/create-playlist
     OAuth-->>UI: 401 NOT_AUTHENTICATED (if cookie absent)
-    UI->>OAuth: Open popup GET /api/spotify/login -> Spotify Authorize
-    OAuth->>SpAPI: Exchange code via GET /api/spotify/callback
-    OAuth-->>UI: Set httpOnly moodify_sp_user_token + postMessage SPOTIFY_AUTH_SUCCESS
-    UI->>OAuth: Retry POST /api/spotify/create-playlist (Bearer + cookie)
-    OAuth->>SpAPI: POST /v1/me/playlists + POST /v1/playlists/{id}/tracks (<=100 URIs)
+    UI->>OAuth: Open popup GET /api/spotify/login (sets state cookie)
+    OAuth->>OAuth: GET /api/spotify/callback compares state
+    OAuth->>SpAPI: Exchange code for a token
+    OAuth-->>UI: Set httpOnly token cookie + same-origin postMessage SPOTIFY_AUTH_SUCCESS
+    UI->>OAuth: Retry POST /api/spotify/create-playlist (cookie)
+    OAuth->>SpAPI: POST /v1/me/playlists + POST /v1/playlists/{id}/items (<=100 URIs)
     OAuth-->>UI: 200 { playlistId, playlistUrl }
-  else User clicks "Play JioSaavn Playlist"
-    UI->>UI: Plays fullAudioUrl (320kbps AAC) sequentially via HTML5 Audio queue
+  else User clicks "Play in Browser"
+    UI->>UI: Plays fullAudioUrl or previewUrl one after another via HTML5 Audio queue
   else User clicks "Open YT Music Playlist"
     UI->>SpAPI: Opens music.youtube.com/watch?v={first}&list=TLGG...
   end
@@ -178,9 +173,9 @@ erDiagram
 | Interface (`src/types/music.ts`) | Key Fields | Constraints / Notes |
 |---|---|---|
 | `EnrichedSongMetadata` | `artworkUrl`, `previewUrl`, `fullAudioUrl`, `album`, `releaseYear`, `youtubeVideoId`, `youtubeMusicUrl`, `youtubeUrl`, `jioSaavnUrl`, `spotifyTrackId`, `spotifyUrl`, `appleMusicUrl` | Populated in parallel by `enrichSongAcrossPlatforms`; artwork priority `Spotify -> iTunes -> JioSaavn -> YouTube`; audio priority `JioSaavn 320kbps -> iTunes 30s -> Spotify preview -> JioSaavn vlink` |
-| `Song` | `name`, `artist`, `note?` + `EnrichedSongMetadata` | Validated `1..5` items by `GenerateMusicRecommendationsOutputSchema` |
+| `Song` | `name`, `artist`, `note?` + `EnrichedSongMetadata` | Validated `1..5` unique items by `parseCuration` |
 | `Playlist` | `name`, `description` + `EnrichedPlaylistMetadata` | Validated `1..2` items (`youtubePlaylistId`, `youtubeMusicUrl`, `jioSaavnUrl`, `spotifyPlaylistId`, `spotifyUrl`) |
-| `PlaylistConversionResult` | `source { platform, title, coverUrl, sourceUrl, totalFound, convertedCount }`, `tracks: ConvertedTrack[]`, `youtubePlaylistUrl?`, `youtubeMusicPlaylistUrl?`, `youtubeQueueUrl?`, `spotifyTrackUris: string[]` | `tracks` capped at `MAX_TRACKS_TO_CONVERT = 50`; `spotifyTrackUris` formatted as `spotify:track:{id}` |
+| `PlaylistConversionResult` | `source { platform, title, coverUrl, sourceUrl, totalFound, convertedCount }`, `tracks: ConvertedTrack[]`, `youtubePlaylistUrl?`, `youtubeMusicPlaylistUrl?`, `youtubeQueueUrl?`, `spotifyTrackUris: string[]` | `tracks` capped at `MAX_TRACKS_TO_CONVERT = 50`, each with its `position`; `spotifyTrackUris` formatted as `spotify:track:{id}` |
 
 ---
 
@@ -189,30 +184,32 @@ erDiagram
 | Layer / Mechanism | TTL / Window | Implementation (`file`) |
 |---|---|---|
 | Groq available model list | `10 minutes` (`10 * 60 * 1000` ms) | Module-level `cachedModels` in `src/lib/groq.ts` |
-| Spotify `client_credentials` token | `expires_in` minus `30,000ms` buffer | Module-level `cachedSpotifyToken` in `src/lib/music-platforms.ts` |
-| Platform catalog lookups (Spotify, YT Music `WEB_REMIX`, JioSaavn search, iTunes) | `86,400s` (`24 hours`) | Next.js Data Cache (`next: { revalidate: 86400 }`) in `src/lib/music-platforms.ts` |
-| JioSaavn `320kbps` signed audio URL (`song.generateAuthToken`) | `3,600s` (`1 hour`) | Next.js Data Cache (`next: { revalidate: 3600 }`) in `src/lib/music-platforms.ts` |
+| Spotify `client_credentials` token | `expires_in` minus `30,000ms` buffer | Module-level `cachedToken` in `src/lib/platforms/spotify.ts` |
+| Platform catalog lookups (Spotify, YT Music `WEB_REMIX`, JioSaavn search, iTunes) | `86,400s` (`24 hours`) | Next.js Data Cache (`next: { revalidate: 86400 }`) through `src/lib/platforms/` |
+| JioSaavn `320kbps` signed audio URL (`song.generateAuthToken`) | `3,600s` (`1 hour`) | Next.js Data Cache (`next: { revalidate: 3600 }`) in `src/lib/platforms/jiosaavn.ts` |
 | Dynamic imports & OAuth calls | `no-store` (uncached) | Spotify token, `watch_videos`, and all 4 playlist importers use `cache: "no-store"` |
 | Playlist batch concurrency | `batchSize = 10` parallel songs | Sequential batch loop of `Promise.all` (`5` batches max for `50` tracks) in `src/lib/playlist-converter.ts` |
-| Client submit & audio lock | Per-action & global event bus | `useTransition` disables submit while pending; `moodify:audio-play` CustomEvent guarantees 1 active audio source at a time |
+| Rate limits | `60s` sliding window | In-memory per server instance in `src/lib/rate-limit.ts`: `10` curations, `6` conversions, `10` exports per client IP |
+| Client submit & audio lock | Per action | `useActionState` disables submit while pending; the `moodify:audio-play` event in `src/lib/audio.ts` keeps one audio source active |
 
 ---
 
 ## 6. AI / LLM Design
 
 ### Models & Token Budgets
-| Task | Provider & Fallback Chain | Max Output / Temp | Timeout | Est. Token Profile |
-|---|---|---|---|---|
-| Mood Curation (`interpret-mood.ts`) | Groq (`GROQ_MODEL` → `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b` → `qwen/qwen3.6-27b` → `llama-3.3-70b-versatile` → dynamic chat models) | JSON mode · `temperature: 0.65` (provider default max tokens) | Provider SDK default | ~250 input / ~350–500 output tokens |
-| YouTube Title Cleaning (`playlist-converter.ts`) | Same Groq fallback chain (runs **only** when `platform === "youtube"` and regex detects noise) | JSON mode · `temperature: 0.1` | Provider SDK default | ~300–1,200 input / ~250–1,000 output tokens |
+| Task | Provider & Fallback Chain | Max Output / Temp | Timeout |
+|---|---|---|---|
+| Mood Curation (`interpret-mood.ts`) | Groq (`GROQ_MODEL` → `openai/gpt-oss-120b` → `qwen/qwen3.8-27b` → `openai/gpt-oss-20b` → `qwen/qwen3.6-27b` → `llama-3.3-70b-versatile` → discovered chat models), at most `5` attempts | JSON mode · `3,000` tokens · `temperature: 0.65` | `20s` per attempt |
+| YouTube Title Cleaning (`clean-track-titles.ts`) | Same chain, only for YouTube playlists with noisy titles | JSON mode · `5,000` tokens · `temperature: 0.1` | `20s` per attempt |
 
-### Input Pre-Processing
-- **Mood curation:** Mood text, preferred language, and selected genre slugs are parsed by `RecommendationInputSchema` before constructing the prompt.
-- **Title cleaning:** A fast regex (`/[\[\(\|]|official|video|lyrics|audio|full song|slowed|reverb|ft\.|feat\./i`) skips LLM calls entirely when a YouTube playlist has clean titles or comes from Spotify, JioSaavn, or Apple Music.
+### Input & Pre-Processing
+- **Mood curation:** Mood text (`600` characters max), language (`40` max), and genres from the supported list are validated in `src/app/actions.ts` before the prompt is built.
+- **Title cleaning:** A regular expression looks for noise such as brackets, `official`, `lyrics`, or `feat.`. Clean playlists skip the LLM call.
 
-### System Prompt & Output Constraints
-- System prompt explicitly constrains the model to real, commercially released songs on streaming catalogs, bans fictional artists, enforces concise liner notes, and requires a single valid JSON object.
-- Title cleaner instructs the model to preserve exact item count and order (`{"tracks": [{"name": "...", "artist": "..."}]}`), stripping `" - Topic"` channel suffixes deterministically afterward.
+### System Prompt & Injection Defense
+- Instructions live only in the system message. Listener text is sent as JSON inside `<listener_context>` tags, with `<` escaped so that it cannot close the tag, and the model is told to treat it as a description.
+- Playlist titles are sent as JSON data and are treated the same way.
+- The output can only become song names, playlist names, and short notes. React renders them as text.
 
 ### Response Schema
 ```jsonc
@@ -228,34 +225,39 @@ erDiagram
 ```
 
 ### Validation & Graceful Degradation
-- **Parsing:** `extractJsonFromText()` handles raw JSON or extracts outermost `{ ... }`; `normalizeRawResponse()` tolerates minor key aliases (`title`/`song`, `singer`/`performer`, `reason`/`summary`), caps at `5` songs and `2` playlists, and validates with `GenerateMusicRecommendationsOutputSchema.parse()`.
-- **Retriable fallback:** `isRetriableGroqError()` switches to the next model on `model_not_found`, `decommissioned`, `does not exist`, `rate_limit`, `429`, `404`, `503`, `empty response`, or `invalid json`.
-- **Converter degradation:** If `cleanTrackTitlesWithAI()` fails across all candidate models or returns mismatched array lengths, playlist conversion degrades transparently to the raw extracted titles rather than failing the import.
+- **Parsing:** `extractJsonFromText()` accepts raw JSON or the outermost `{ ... }`. `parseCuration()` tolerates key aliases (`title`/`song`, `singer`/`performer`, `reason`/`summary`), drops duplicates, caps the counts, and validates with Zod.
+- **Retriable fallback:** `completeJson()` moves to the next model on a missing or retired model, `429`, `503`, a timeout, an empty answer, or output that fails validation. Other errors, such as a bad API key, stop at once.
+- **Converter degradation:** If cleaning fails or returns a different number of tracks, the conversion continues with the original titles.
 
 ---
 
 ## 7. API Contracts & Server Actions
 
-| Kind | Entrypoint | Auth | Input / Params | Responses / Behavior |
+The HTTP routes are described in `src/lib/openapi-spec.ts` and served at `/api/openapi.json` and `/api-docs`.
+
+| Kind | Entrypoint | Auth / Limit | Input | Responses / Behavior |
 |---|---|---|---|---|
-| Server Action | `fetchRecommendations` (`src/app/actions.ts`) | Public (uses server `GROQ_API_KEY` + Spotify app creds) | `FormData`: `mood` (non-empty), `language` (default `"English"`), `genres[]` (`min 1`) | `{ success, data?: RecommendationResult, errors?, message?, timestamp }` |
-| Server Action | `convertPlaylistAction` (`src/app/converter-actions.ts`) | Public | `FormData`: `playlistUrl` (non-empty string) | `{ success, data?: PlaylistConversionResult, message?, timestamp }` |
-| Route (`GET`) | `/api/spotify/login` | Public | Query/origin -> `redirect_uri` (`SPOTIFY_REDIRECT_URI` or `${origin}/api/spotify/callback`, mapping `localhost` -> `127.0.0.1`) | `302` to `accounts.spotify.com/authorize` (`playlist-modify-public playlist-modify-private`); `500` if `SPOTIFY_CLIENT_ID` unset |
-| Route (`GET`) | `/api/spotify/callback` | OAuth `code` | `?code=...` or `?error=...` | Exchanges code at `accounts.spotify.com/api/token`, sets `httpOnly` cookie `moodify_sp_user_token` (`maxAge: 3600`), sends `SPOTIFY_AUTH_SUCCESS` / `SPOTIFY_AUTH_ERROR` via `window.opener.postMessage` |
-| Route (`POST`) | `/api/spotify/create-playlist` | Bearer token OR `moodify_sp_user_token` cookie | JSON `{ name?, description?, uris: string[] }` (`spotify:track:*`, sliced to `100`) | `200 { success, playlistId, playlistUrl }` · `400 NO_TRACKS` · `401 NOT_AUTHENTICATED` · upstream status · `500` |
-| Metadata Routes | `/opengraph-image`, `/twitter-image`, `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest` | Public | `—` | Dynamic PNG (`1200x630`), XML sitemap, crawler policy, PWA manifest |
+| Server Action | `fetchRecommendations` | Public · `10`/min | `FormData`: `mood` (`1–600` characters), `language` (default `English`), `genres[]` (at least 1 supported slug) | `{ success, data?, errors?, message?, timestamp }` |
+| Server Action | `convertPlaylistAction` | Public · `6`/min | `FormData`: `playlistUrl` (`2,000` characters max) | `{ success, data?, message?, timestamp }` |
+| `GET` | `/api/health` | Public | — | `200 { status: "ok", checks, ... }` · `503` when a key is missing |
+| `GET` | `/api/spotify/login` | Public | — | `307` to `accounts.spotify.com/authorize`, sets the state cookie · `500` when not configured |
+| `GET` | `/api/spotify/callback` | OAuth `state` cookie | `state`, `code` or `error` | HTML result page: `200` · `400` wrong state · `500` · `502` |
+| `POST` | `/api/spotify/create-playlist` | `moodify_sp_user_token` cookie · `10`/min | JSON `{ name?, description?, uris }` with `1–100` `spotify:track:` URIs | `200 { success, playlistId, playlistUrl }` · `400` · `401` · `403` · `429` · `502`, errors as `{ error, message }` |
+| `GET` | `/api/openapi.json`, `/api-docs` | Public | — | OpenAPI JSON, interactive reference |
+| `GET` | `/opengraph-image`, `/twitter-image`, `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest`, `/llms.txt`, `/indexnow-key.txt` | Public | — | Social cards (`1200x630`) and crawler files; the IndexNow key is `404` until `INDEXNOW_KEY` is set |
 
 ---
 
 ## 8. Security Controls
 
-- **Server-only credential isolation:** `GROQ_API_KEY`, `SPOTIFY_CLIENT_ID`, and `SPOTIFY_CLIENT_SECRET` are confined to `"server-only"` / `"use server"` modules and API routes; zero `NEXT_PUBLIC_` secret variables exist.
-- **`httpOnly` OAuth token cookie:** `moodify_sp_user_token` is set with `httpOnly: true`, `sameSite: "lax"`, `path: "/"`, and `maxAge: 3600`.
-- **HTTP security headers (`vercel.json`):** Enforces `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
-- **Tracked Hardening Targets (for upcoming PRs):**
-  - Replace `host.includes(...)` in `detectPlaylistPlatform` (`src/lib/playlist-converter.ts`) with strict `url.protocol === "https:"` and exact hostname/subdomain checks to prevent SSRF bypasses (`spotify.com.attacker.tld`).
-  - Add OAuth `state` CSRF validation between `/api/spotify/login` and `/api/spotify/callback`, restrict `postMessage` target origin from `"*"` to the app's own origin, HTML-escape callback error output, and add `secure: process.env.NODE_ENV === "production"` on cookies.
-  - Validate `/api/spotify/create-playlist` JSON body with Zod and enforce `max_tokens` + timeouts on Groq completions.
+- **Secrets:** `GROQ_API_KEY`, `SPOTIFY_CLIENT_ID`, and `SPOTIFY_CLIENT_SECRET` are read only in `server-only` modules. No `NEXT_PUBLIC_` variable exists.
+- **SSRF:** `parsePlaylistUrl()` accepts only `https:` URLs on exact platform hosts. Importers build their request from a fixed host, and Apple Music redirects (at most `3`) go through the same check again.
+- **OAuth:** `/login` stores a random `state` (`32` bytes, `10` minutes, `httpOnly`) and `/callback` compares it in constant time. The access token goes into an `httpOnly`, `sameSite: "lax"` cookie, `secure` on HTTPS, for as long as the token is valid.
+- **XSS:** The callback page shows only fixed texts under a strict Content-Security-Policy. Query text and Spotify error text never reach it, and `postMessage` is limited to the app's own origin. The opener also checks the origin and the source window.
+- **Abuse:** Public actions and the export route have rate limits per client IP and server instance.
+- **Error hygiene:** Visitors see only `UserFacingError` messages. Other details stay in the server log, without tokens.
+- **HTTP headers (`vercel.json`):** `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, and `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
+- **Third-party script:** `/api-docs` loads a pinned Scalar version with a Subresource Integrity hash.
 
 ---
 
@@ -263,11 +265,13 @@ erDiagram
 
 | Failure Mode | System Behavior | Logged / Alerted |
 |---|---|---|
-| Invalid mood input (`mood` or `genres` empty) | Zod returns field issues before invoking Groq or platform APIs | Client destructive toast; zero external calls |
-| Groq model `404` / `429` / `503` / invalid JSON | `isRetriableGroqError` cascades across remaining candidate models | Propagates final error message if all candidates fail |
+| Invalid mood input | Zod returns messages before Groq or a catalog is called | Inline alert in the form |
+| Groq model missing, `429`, `503`, timeout, or invalid JSON | `completeJson` tries the next model, `5` at most | Generic message for the visitor, details in the server log |
 | Single platform resolver timeout (`2.5s–4.0s`) or HTTP error | Individual resolver catches and returns `null`; remaining platforms still populate `Song` / `Playlist` | Graceful partial metadata (fallback cover art & links) |
+| Catalog refuses requests (`403` / `429`) | That platform's links are missing; a JioSaavn import explains that JioSaavn is refusing requests | Inline alert for imports |
+| Missing API keys | `/api/health` answers `503` and the footer shows `System Degraded` | Health endpoint |
 | YouTube `watch_videos` redirect failure | Falls back to raw `watch_videos?video_ids=...` queue URL and `music.youtube.com/watch?v={firstId}` | Transparent fallback link |
-| Spotify OAuth token expired (`401`) | `/api/spotify/create-playlist` returns `401`; client automatically opens OAuth popup and retries | Toast feedback + popup lifecycle cleanup on close/unmount |
+| Spotify token expired (`401`) | The route clears the cookie and answers `401`; the client opens the sign-in popup and retries | Toast |
 | Vercel build / runtime logs | Standard Next.js server logs visible in Vercel Dashboard → Project → Logs | Manual inspection + weekly GitHub Maintenance Report |
 
 ---
@@ -277,16 +281,16 @@ erDiagram
 | Parameter / Limit | Current Configured Value | What Breaks at 10x / 100x Load | Next Scaling Step |
 |---|---|---|---|
 | Playlist conversion cap | `MAX_TRACKS_TO_CONVERT = 50` tracks (`batchSize = 10`, `~200` upstream fetches max) | `> 50` tracks or slow upstream APIs approach Vercel Hobby function execution ceiling | Stream batches progressively via SSE + background queue (`QStash` / `BullMQ`) |
-| Upstream `AbortSignal` timeouts | `2.5s` JioSaavn auth · `3.0s–4.0s` searches · `6.0s–6.5s` playlist importers | Cold upstream responses drop individual platform links | Tune per-platform retries & edge-cached Redis layer |
-| In-memory caches (`cachedModels`, `cachedSpotifyToken`) | Per-serverless-instance memory (`10m` / `~59.5m`) | Cold starts across many concurrent lambdas re-fetch `models.list()` and Spotify tokens | Move shared caches & rate limits to Upstash Redis |
-| Groq & Spotify quotas | Free/Developer rate limits + `25` Dev Mode OAuth users | Burst traffic triggers `429` across concurrent anonymous users | IP sliding-window rate limiting + Groq paid tier + Spotify Extended Quota |
+| Upstream `AbortSignal` timeouts | `2.5s` JioSaavn stream URL · up to `4s` per catalog search · `6–6.5s` per playlist import request | Cold upstream responses drop individual platform links | Tune per-platform retries & edge-cached Redis layer |
+| In-memory state (model list, Spotify token, rate limits) | Per-serverless-instance memory (`10m` / `~59.5m`) | Cold starts across many concurrent lambdas re-fetch `models.list()` and Spotify tokens, and every instance counts its own rate limits | Move shared caches & rate limits to Upstash Redis |
+| Groq & Spotify quotas | Free/Developer rate limits + `25` Dev Mode OAuth users | Burst traffic triggers `429` across concurrent anonymous users | Shared rate-limit store + Groq paid tier + Spotify Extended Quota |
 
 ---
 
 ## 11. Explicit Scope Cuts
 
 - **Database & user accounts** — Deliberately omitted in v1 so first-time visitors experience instant curation and playlist conversion without authentication walls.
-- **Playlists > 50 tracks** — Truncated deterministically (`tracks.slice(0, 50)`) to preserve sub-10s serverless latency.
+- **Playlists > 50 tracks** — Truncated deterministically (`tracks.slice(0, 50)`) to keep the request short.
 - **Apple Music library write** — Read-only import supported; write requires paid Apple Developer MusicKit membership.
 
 ---

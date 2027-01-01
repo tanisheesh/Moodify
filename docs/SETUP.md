@@ -5,10 +5,10 @@
 
 ---
 
-## Prerequisites & Versions
+## Prerequisites
 
-- **Node.js 22.x** (20+ supported; matches CI `NODE_DEFAULT_VERSION: "22"`)
-- **pnpm** (`corepack enable` or `npm install -g pnpm`)
+- **Node.js 22.x** (the version CI uses)
+- **pnpm** (the exact version is in the `packageManager` field of `package.json`)
 - A **Groq API key** ([console.groq.com](https://console.groq.com))
 - A **Spotify Developer App** Client ID & Secret ([developer.spotify.com/dashboard](https://developer.spotify.com/dashboard))
 
@@ -41,6 +41,7 @@ cp .env.example .env.local
 | `SPOTIFY_CLIENT_SECRET` | 32-char hex secret | ✅ | Server-only | [developer.spotify.com/dashboard](https://developer.spotify.com/dashboard) → View client secret |
 | `GROQ_MODEL` | Model slug override | ❌ | Server-only | Prepended ahead of `openai/gpt-oss-120b` in `src/lib/groq.ts` |
 | `SPOTIFY_REDIRECT_URI` | Callback URL override | ❌ | Server-only | Defaults to `${origin}/api/spotify/callback` (`localhost` mapped to `127.0.0.1`) |
+| `INDEXNOW_KEY` | IndexNow key | ❌ | Served publicly at `/indexnow-key.txt` | Leave empty locally |
 
 For local testing of **"Save to My Spotify"**, add `http://127.0.0.1:9002/api/spotify/callback` to your Spotify App's **Redirect URIs** in the Spotify Developer Dashboard.
 
@@ -56,21 +57,24 @@ Moodify has **no database, migrations, or seed script** — it runs completely s
 pnpm run dev
 ```
 
-App runs on `http://localhost:9002` (use `http://127.0.0.1:9002` when testing the Spotify OAuth popup flow).
+App runs on `http://localhost:9002` (use `http://127.0.0.1:9002` when testing the Spotify OAuth popup flow). Health check: `GET http://localhost:9002/api/health`.
 
 ---
 
-## 4. Verification & Scripts
+## 4. Verification & Full Test Suite
 
-Run the exact verification checks enforced by CI before committing:
+Run the same checks as CI before committing:
 
 ```bash
-pnpm run typecheck   # tsc --noEmit
-pnpm run build       # next build (production compilation & route validation)
-pnpm run start       # Start production build locally on port 3000
+pnpm run lint           # Biome lint, warnings fail
+pnpm run format:check   # Biome format (fix with: pnpm run format)
+pnpm run typecheck      # tsc --noEmit
+pnpm run test           # Vitest unit + integration tests, no network
+pnpm run build          # Production build
+pnpm run test:e2e       # Playwright + axe against that build, on port 9102
 ```
 
-*(Note: `lint` and `test` scripts are not yet configured in `package.json`; CI automatically executes `lint`, `format:check`, `typecheck`, `build`, `test`, and Playwright E2E once added.)*
+Install the test browser once with `pnpm exec playwright install chromium`. The tests need no API keys.
 
 If `coderabbit` CLI is installed locally, optionally review uncommitted changes:
 
@@ -82,7 +86,7 @@ coderabbit review --agent --uncommitted
 
 ## 5. Known Local-Only Limitations
 
-- **Spotify OAuth host rule:** Spotify rejects `localhost` redirect URIs on newer apps; `/api/spotify/login` and `/api/spotify/callback` automatically normalize `localhost` to `127.0.0.1`. Start your browser session at `http://127.0.0.1:9002` so cookies and `window.opener` share the same origin.
+- **Spotify OAuth host rule:** Spotify rejects `localhost` redirect URIs on newer apps; `/api/spotify/login` and `/api/spotify/callback` automatically normalize `localhost` to `127.0.0.1`. Open the app at `http://127.0.0.1:9002`, because cookies for `localhost` and `127.0.0.1` are separate. On `localhost` the export button shows this hint instead of signing in.
 - **Security headers:** Production HTTP security headers defined in `vercel.json` are applied at the Vercel edge, not by `next dev`.
 - **Geo-dependent streams:** JioSaavn `320kbps` `auth_url` playback availability depends on regional CDN routing and catalog licensing for a given track.
 
@@ -92,10 +96,13 @@ coderabbit review --agent --uncommitted
 
 | Symptom / Exact Error | Root Cause | Fix |
 |---|---|---|
-| `GROQ_API_KEY is not configured.` | Missing or empty `GROQ_API_KEY` in `.env.local` | Add valid key to `.env.local` and restart `pnpm run dev` |
+| `System Degraded` in the footer | `GROQ_API_KEY` or the Spotify keys are missing | Open `/api/health` to see which check failed, fill `.env.local`, and restart |
+| `GROQ_API_KEY is not configured.` in the server log | Missing or empty `GROQ_API_KEY` in `.env.local` | Add a valid key and restart `pnpm run dev` |
 | Spotify `INVALID_CLIENT: Invalid redirect URI` | Callback URI missing from Spotify Dashboard or started on `localhost` instead of `127.0.0.1` | Register `http://127.0.0.1:9002/api/spotify/callback` in Spotify Dashboard and open `http://127.0.0.1:9002` |
 | `"Spotify playlist data not found"` or `"No tracks found"` | Playlist is private or an algorithmic personalized mix (`Discover Weekly` / `Daily Mix`) | Test with a public user/editorial playlist (e.g. one of the 4 sample chips in `Playlist Exporter`) |
 | `"Could not parse Apple Music playlist tracks"` | Playlist URL is region-locked, malformed, or Apple markup omitted `serialized-server-data` | Verify URL resolves publicly on `music.apple.com` |
+| `JioSaavn is refusing requests right now` | JioSaavn blocks your IP address for a while after many requests | Wait and try again, or test with another platform |
+| `Too many requests` / `Too many conversions` | The rate limit per minute was reached | Wait a minute |
 | `Ignored build scripts: sharp` during `pnpm install` | pnpm blocking postinstall scripts | `pnpm-workspace.yaml` already sets `allowBuilds.sharp: true`; re-run `pnpm install --frozen-lockfile` |
 
 ---

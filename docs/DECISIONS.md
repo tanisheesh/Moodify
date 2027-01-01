@@ -14,7 +14,7 @@
 | Single hardcoded model (`GROQ_MODEL` only) | 0ms overhead | $0 | Zero until deprecation breaks prod | ❌ Rejected |
 | Multi-provider SDK router (OpenAI + Anthropic + Groq) | Higher cold-start & multiple billing accounts | $5–$20+ | Medium-High | ❌ Rejected |
 
-**Decision & Reason:** Query `client.models.list()` at runtime (`cachedModels` with a `10-minute` TTL), prioritize `[GROQ_MODEL?, openai/gpt-oss-120b, qwen/qwen3.8-27b, openai/gpt-oss-20b, qwen/qwen3.6-27b, llama-3.3-70b-versatile]` plus discovered non-audio/non-guard chat models, and retry automatically when `isRetriableGroqError` sees `404`, `429`, `503`, empty responses, or invalid JSON.
+**Decision & Reason:** Query `client.models.list()` at runtime (`cachedModels` with a `10-minute` TTL), prioritize `[GROQ_MODEL?, openai/gpt-oss-120b, qwen/qwen3.8-27b, openai/gpt-oss-20b, qwen/qwen3.6-27b, llama-3.3-70b-versatile]` plus discovered non-audio/non-guard chat models, and try up to `5` of them when `completeJson` sees a missing model, `429`, `503`, a timeout, an empty answer, or output that fails validation.
 
 **Tradeoff Accepted:** Fallback models have slightly different phrasing styles, and cold serverless instances spend one extra `models.list()` round-trip every 10 minutes.
 
@@ -30,7 +30,7 @@
 
 | Option | Latency | Monthly Cost | Ops Complexity | Verdict |
 |---|---|---|---|---|
-| **Server-side parallel `Promise.all` across 4 catalogs (`24h` Next cache)** | ~0.8s–1.8s per song/batch | $0 | Medium (`music-platforms.ts`) | ✅ **Chosen** |
+| **Server-side parallel `Promise.all` across 4 catalogs (`24h` Next cache)** | ~0.8s–1.8s per song/batch | $0 | Medium (`src/lib/platforms/`) | ✅ **Chosen** |
 | Client-side `/search?q=` redirect URLs | 0ms | $0 | Trivial | ❌ Rejected |
 | Paid third-party cross-link aggregator API (Odesli / Soundiiz) | ~1–3s | $10–$50/mo | Low | ❌ Rejected |
 
@@ -100,21 +100,41 @@
 
 ---
 
-## What I'd do differently in v2
+## ADR-06 — Cookie-Only Spotify Session with a Checked OAuth `state`
 
-- **Progressive SSE playlist conversion** — Stream each `10`-track batch over Server-Sent Events as it finishes rather than waiting for all 5 batches (`MAX_TRACKS_TO_CONVERT = 50`) before rendering the table.
-- **Automated unit + E2E test harness from day 1** — Add `eslint`, Vitest unit tests (`detectPlaylistPlatform`, `extractJsonFromText`, `normalizeRawResponse`, OAuth handlers), and Playwright `@axe-core/playwright` smoke tests alongside `typecheck` and `build`.
-- **Stricter boundary hardening** — Add OAuth `state` CSRF parameter, exact hostname + `https:` enforcement on playlist import URLs, Zod schema parsing on `/api/spotify/create-playlist`, and `max_tokens` caps on Groq completions.
+**Context:** The first version sent the access token through `postMessage` and also accepted it as a Bearer header. Any script on the page could read it, the callback wrote query text into its HTML, and the sign-in had no `state` check.
+
+### Options Considered
+
+| Option | Latency | Monthly Cost | Ops Complexity | Verdict |
+|---|---|---|---|---|
+| **`httpOnly` cookie, random `state`, fixed callback texts** | No extra requests | $0 | Low (`src/lib/spotify-auth.ts`) | ✅ **Chosen** |
+| Token in page memory with a Bearer header | No extra requests | $0 | Low, but exposed to scripts | ❌ Rejected |
+| Full auth library with a session store | Extra lookup per request | Depends on the store | High for a single export button | ❌ Rejected |
+
+**Decision & Reason:** The popup reports only success or failure, to its own origin. The token stays in an `httpOnly` cookie, and a `state` cookie ties the callback to the browser that started the sign-in.
+
+**Tradeoff Accepted:** The cookie belongs to one host, so local testing must use `127.0.0.1` from start to finish. Without a refresh token, users sign in again after the token expires.
+
+**Reversal Trigger:** Revisit when Moodify needs saved sessions or background sync.
 
 ---
 
-## Explicit Non-Decisions (Deferred to v2)
+## What I'd improve next
+
+- **Progressive playlist conversion** — Stream each `10`-track batch to the page as it finishes instead of waiting for all `5` batches.
+- **Shared rate limits** — The in-memory limits count per server instance. A shared store would make them a real quota.
+- **Automated checks of result views** — Run axe on curated and converted results with recorded catalog responses.
+
+---
+
+## Explicit Non-Decisions (Deferred)
 
 | Feature | Why Deferred | Trigger to Build |
 |---|---|---|
 | Saved playlist/mood history & user accounts | Zero-friction anonymous usage converts better for a studio tool without auth walls | `> 100` repeat user requests for persistent history |
 | Apple Music library write export | Requires paid $99/yr Apple Developer MusicKit token infrastructure | Commercial launch or MusicKit sponsorship |
-| Upstash Redis rate limiting & shared metadata cache | Next.js `fetch` cache (`86,400s`) covers read bursts at current portfolio traffic | Sustained traffic exceeding Groq RPM limits or repeated `429` errors |
+| Upstash Redis rate limiting & shared metadata cache | Next.js `fetch` cache (`86,400s`) and per-instance rate limits cover current portfolio traffic | Sustained traffic exceeding Groq RPM limits or repeated `429` errors |
 
 ---
 
