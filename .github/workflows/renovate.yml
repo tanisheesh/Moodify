@@ -1,3 +1,15 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  TANISH'S SETUP TOOLKIT · tanisheesh.in                              ║
+# ║  Renovate dependency updater using custom bot user (BOT_TOKEN).      ║
+# ║  Goes to: <repo>/.github/workflows/renovate.yml                      ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+#
+# Runs every Monday 06:00 IST using your dedicated bot account (BOT_TOKEN),
+# so PRs, commits, and the Contributors list display your custom bot's
+# profile picture and Display Name instead of dependabot[bot].
+#
+# Setup: set BOT_TOKEN in setup-toolkit/.env and run setup-github-repo.ps1.
+
 name: Renovate
 
 on:
@@ -48,7 +60,7 @@ jobs:
 
       - name: Run Renovate
         if: env.HAS_BOT_TOKEN == 'true'
-        uses: renovatebot/github-action@v46
+        uses: renovatebot/github-action@v48.0.1
         with:
           configurationFile: .github/renovate.json
           token: ${{ secrets.BOT_TOKEN }}

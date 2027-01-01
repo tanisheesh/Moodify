@@ -1,3 +1,28 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  TANISH'S SETUP TOOLKIT · tanisheesh.in                              ║
+# ║  Weekly maintenance report, emailed to you.                          ║
+# ║  Goes to: <repo>/.github/workflows/maintenance-report.yml            ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+#
+# Every Monday 10:00 IST (after Renovate + auto-merge + CodeQL) this emails:
+#   • dependency updates merged automatically this period
+#   • update PRs still open / needing review (CI failed, or major held back)
+#   • open Dependabot security alerts (if ALERTS_TOKEN is set)
+#   • open CodeQL code-scanning alerts & Secret Scanning alerts (if enabled)
+#   • latest CI result on main
+# The same report is also shown on the workflow run's Summary page.
+#
+# One-time setup (per repo, or once per account with `gh secret set --user`):
+#   MAIL_USERNAME   repo secret. The Gmail address that sends the mail
+#   MAIL_PASSWORD   repo secret. A Gmail App Password (myaccount.google.com/apppasswords),
+#                   NOT your normal password. Needs 2-step verification on.
+#   REPORT_EMAIL    repo *variable*. Recipient email address (required to send email).
+#   ALERTS_TOKEN    optional secret. Fine-grained PAT with read access to
+#                   Dependabot alerts, Code scanning alerts, and Secret scanning alerts.
+# scripts/setup-github-repo.ps1 sets these for you from the toolkit's .env file.
+#
+# Monthly instead of weekly: cron → "30 4 1 * *" and PERIOD_DAYS → "30".
+
 name: Maintenance report
 
 on:

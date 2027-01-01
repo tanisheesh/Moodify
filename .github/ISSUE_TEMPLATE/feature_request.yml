@@ -1,3 +1,9 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  TANISH'S SETUP TOOLKIT · tanisheesh.in                              ║
+# ║  Feature request form. Goes to: <repo>/.github/ISSUE_TEMPLATE/       ║
+# ║  Works as-is in any repo, no placeholders to fill.                   ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
 name: ✨ Feature request
 description: Suggest an idea or improvement
 title: "✨ "
@@ -20,7 +26,7 @@ body:
     id: solution
     attributes:
       label: Proposed solution
-      placeholder: Add an export button on the track results header.
+      placeholder: An export button on the track results header.
     validations:
       required: true
 

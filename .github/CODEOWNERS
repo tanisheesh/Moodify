@@ -1,3 +1,9 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  TANISH'S SETUP TOOLKIT · tanisheesh.in                              ║
+# ║  Code owners. Goes to: <repo>/.github/CODEOWNERS                     ║
+# ║  Works as-is in any repo.                                            ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
 # Default owner for all files
 * @tanisheesh
 
@@ -5,6 +11,8 @@
 /.github/       @tanisheesh
 /AGENTS.md      @tanisheesh
 /SECURITY.md    @tanisheesh
+/vercel.json    @tanisheesh
+/src/app/api/   @tanisheesh
 
 # ──────────────────────────────────────────────────────────────────────────
 #  Tanish Poddar

@@ -1,7 +1,17 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  TANISH'S SETUP TOOLKIT · tanisheesh.in                              ║
+# ║  Auto-labels PRs from .github/labeler.yml.                           ║
+# ║  Goes to: <repo>/.github/workflows/labeler.yml                       ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+#
+# Runs on pull_request: GitHub restricts pull_request_target on public repos
+# by default (gh.io/securely-using-pull_request_target). Same-repo PRs get a
+# write token and are labelled; fork PRs get a read-only token and skip it.
+
 name: PR Labeler
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:

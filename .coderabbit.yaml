@@ -1,3 +1,9 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  TANISH'S SETUP TOOLKIT · tanisheesh.in                              ║
+# ║  CodeRabbit AI PR review config. Goes to: <repo>/.coderabbit.yaml    ║
+# ║  Works as-is on public repos (free tier) and reads AGENTS.md.        ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
 language: "en-US"
 early_access: false
 enable_free_tier: true

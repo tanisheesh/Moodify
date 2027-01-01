@@ -1,10 +1,16 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  TANISH'S SETUP TOOLKIT · tanisheesh.in                              ║
+# ║  CodeQL SAST scanning. Goes to: <repo>/.github/workflows/codeql.yml  ║
+# ║  Auto-detects JS/TS, Python, and Go; free on all public repos.       ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
 name: CodeQL
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
-    branches: [main]
+    branches: [main, master]
   schedule:
     - cron: "15 5 * * 1"   # Monday 05:15 UTC = 10:45 IST
   workflow_dispatch:

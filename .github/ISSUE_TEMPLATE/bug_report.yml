@@ -1,3 +1,9 @@
+# ╔══════════════════════════════════════════════════════════════════════╗
+# ║  TANISH'S SETUP TOOLKIT · tanisheesh.in                              ║
+# ║  Bug report form. Goes to: <repo>/.github/ISSUE_TEMPLATE/            ║
+# ║  Works as-is in any repo, no placeholders to fill.                   ║
+# ╚══════════════════════════════════════════════════════════════════════╝
+
 name: 🐛 Bug report
 description: Something isn't working as expected
 title: "🐛 "
