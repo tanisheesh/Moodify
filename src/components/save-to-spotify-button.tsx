@@ -1,208 +1,109 @@
 "use client";
 
-import React, { useState, useCallback, useEffect, useRef } from "react";
-import Link from "next/link";
-import { Check, ExternalLink, Loader2, ListPlus } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { cn } from "@/lib/utils";
+import { Check, ExternalLink, ListPlus, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "@/hooks/use-toast";
+import { readText } from "@/lib/json";
+import { connectSpotify } from "@/lib/spotify-popup";
 
 interface SaveToSpotifyButtonProps {
   playlistName: string;
   description?: string;
   spotifyTrackUris: string[];
-  className?: string;
 }
 
+function showError(title: string, description: string) {
+  toast({ title, description, variant: "destructive" });
+}
+
+/** Give this a new `key` for a new tracklist, so that it starts unsaved. */
 export function SaveToSpotifyButton({
   playlistName,
   description,
   spotifyTrackUris,
-  className,
 }: SaveToSpotifyButtonProps) {
   const [isSaving, setIsSaving] = useState(false);
-  const [createdUrl, setCreatedUrl] = useState<string | null>(null);
-  const cleanupRef = useRef<(() => void) | null>(null);
-  const { toast } = useToast();
+  const [createdUrl, setCreatedUrl] = useState<string>();
+  const abortRef = useRef<AbortController | null>(null);
 
-  // Reset created state when tracklist changes
-  useEffect(() => {
-    setCreatedUrl(null);
-  }, [playlistName, spotifyTrackUris]);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
-  // Clean up any active popup listeners on unmount
-  useEffect(() => {
-    return () => {
-      cleanupRef.current?.();
+  const requestExport = async () => {
+    const res = await fetch("/api/spotify/create-playlist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: playlistName,
+        description,
+        uris: spotifyTrackUris,
+      }),
+    });
+    const body: unknown = await res.json();
+    return {
+      needsSignIn: res.status === 401,
+      playlistUrl: res.ok ? readText(body, "playlistUrl") : undefined,
+      message: readText(body, "message"),
     };
-  }, []);
+  };
 
-  const createPlaylistRequest = useCallback(
-    async (bearerToken?: string) => {
-      const headers: Record<string, string> = {
-        "Content-Type": "application/json",
-      };
-      if (bearerToken) {
-        headers.Authorization = `Bearer ${bearerToken}`;
-      }
-
-      const res = await fetch("/api/spotify/create-playlist", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          name: playlistName,
-          description,
-          uris: spotifyTrackUris,
-        }),
-      });
-      const data = await res.json();
-      return { status: res.status, data };
-    },
-    [playlistName, description, spotifyTrackUris]
-  );
-
-  const handleSave = async () => {
-    if (spotifyTrackUris.length === 0) {
-      toast({
-        title: "No Spotify tracks available",
-        description: "None of the tracks could be matched on Spotify.",
-        variant: "destructive",
-      });
-      return;
+  const signIn = async (): Promise<boolean> => {
+    // Spotify only redirects to 127.0.0.1, which has other cookies than localhost.
+    if (window.location.hostname === "localhost") {
+      const url = new URL(window.location.href);
+      url.hostname = "127.0.0.1";
+      showError("Open the loopback address", `Use ${url.origin} for Spotify.`);
+      return false;
     }
 
-    cleanupRef.current?.();
+    abortRef.current = new AbortController();
+    const result = await connectSpotify(abortRef.current.signal);
+    if (result === "blocked") {
+      showError("Popup blocked", "Allow popups for this site and try again.");
+    } else if (result === "failed") {
+      showError("Spotify sign-in failed", "Could not connect to Spotify.");
+    }
+    return result === "connected";
+  };
+
+  const handleSave = async () => {
     setIsSaving(true);
-
     try {
-      const initial = await createPlaylistRequest();
-
-      if (initial.status === 200 && initial.data?.playlistUrl) {
-        setCreatedUrl(initial.data.playlistUrl);
-        toast({
-          title: "Saved to your Spotify",
-          description: `Created "${playlistName}" with ${spotifyTrackUris.length} tracks.`,
-        });
-        setIsSaving(false);
-        return;
+      let result = await requestExport();
+      if (result.needsSignIn) {
+        if (!(await signIn())) return;
+        result = await requestExport();
       }
-
-      if (initial.status === 401) {
-        const width = 520;
-        const height = 680;
-        const left = window.screenX + (window.outerWidth - width) / 2;
-        const top = window.screenY + (window.outerHeight - height) / 2;
-
-        const popup = window.open(
-          "/api/spotify/login",
-          "MoodifySpotifyAuth",
-          `width=${width},height=${height},left=${left},top=${top}`
+      if (!result.playlistUrl) {
+        showError(
+          "Could not save playlist",
+          result.message ?? "Unexpected error while saving to Spotify.",
         );
-
-        if (!popup) {
-          toast({
-            title: "Popup blocked",
-            description:
-              "Please allow popups for this site to connect Spotify.",
-            variant: "destructive",
-          });
-          setIsSaving(false);
-          return;
-        }
-
-        let resolved = false;
-
-        const cleanup = () => {
-          window.removeEventListener("message", handleMessage);
-          clearInterval(pollTimer);
-          cleanupRef.current = null;
-        };
-
-        const handleMessage = async (event: MessageEvent) => {
-          if (event.data?.type === "SPOTIFY_AUTH_SUCCESS") {
-            resolved = true;
-            cleanup();
-            try {
-              const token =
-                typeof event.data?.accessToken === "string"
-                  ? event.data.accessToken
-                  : undefined;
-              const retry = await createPlaylistRequest(token);
-              if (retry.status === 200 && retry.data?.playlistUrl) {
-                setCreatedUrl(retry.data.playlistUrl);
-                toast({
-                  title: "Saved to your Spotify",
-                  description: `Created "${playlistName}" with ${spotifyTrackUris.length} tracks.`,
-                });
-              } else {
-                toast({
-                  title: "Export failed",
-                  description:
-                    retry.data?.message ||
-                    "Could not create Spotify playlist.",
-                  variant: "destructive",
-                });
-              }
-            } finally {
-              setIsSaving(false);
-            }
-          } else if (event.data?.type === "SPOTIFY_AUTH_ERROR") {
-            resolved = true;
-            cleanup();
-            toast({
-              title: "Spotify authorization failed",
-              description:
-                event.data?.error || "Could not connect to Spotify.",
-              variant: "destructive",
-            });
-            setIsSaving(false);
-          }
-        };
-
-        const pollTimer = setInterval(() => {
-          if (popup.closed && !resolved) {
-            cleanup();
-            setIsSaving(false);
-          }
-        }, 500);
-
-        cleanupRef.current = cleanup;
-        window.addEventListener("message", handleMessage);
         return;
       }
-
+      setCreatedUrl(result.playlistUrl);
       toast({
-        title: "Could not save playlist",
-        description:
-          initial.data?.message || "Unexpected error while saving to Spotify.",
-        variant: "destructive",
+        title: "Saved to your Spotify",
+        description: `Created "${playlistName}" with ${spotifyTrackUris.length} tracks.`,
       });
-      setIsSaving(false);
-    } catch (err) {
-      toast({
-        title: "Network error",
-        description:
-          err instanceof Error ? err.message : "Failed to reach server.",
-        variant: "destructive",
-      });
+    } catch {
+      showError("Network error", "Could not reach the server. Try again.");
+    } finally {
       setIsSaving(false);
     }
   };
 
   if (createdUrl) {
     return (
-      <Link
+      <a
         href={createdUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className={cn(
-          "inline-flex items-center gap-1.5 rounded-md bg-emerald-500/15 border border-emerald-500/40 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25",
-          className
-        )}
+        className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25"
       >
-        <Check size={13} />
+        <Check size={13} aria-hidden="true" />
         Open Created Spotify Playlist
-        <ExternalLink size={12} />
-      </Link>
+        <ExternalLink size={12} aria-hidden="true" />
+      </a>
     );
   }
 
@@ -211,22 +112,16 @@ export function SaveToSpotifyButton({
       type="button"
       onClick={handleSave}
       disabled={isSaving || spotifyTrackUris.length === 0}
-      className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-50",
-        className
-      )}
+      className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-zinc-100 px-3 py-1.5 text-xs font-semibold text-zinc-950 transition-colors hover:bg-white disabled:opacity-50"
     >
       {isSaving ? (
-        <>
-          <Loader2 size={13} className="animate-spin" />
-          Saving to Spotify...
-        </>
+        <Loader2 size={13} className="animate-spin" aria-hidden="true" />
       ) : (
-        <>
-          <ListPlus size={14} />
-          Save to My Spotify ({spotifyTrackUris.length})
-        </>
+        <ListPlus size={14} aria-hidden="true" />
       )}
+      {isSaving
+        ? "Saving to Spotify..."
+        : `Save to My Spotify (${spotifyTrackUris.length})`}
     </button>
   );
 }
