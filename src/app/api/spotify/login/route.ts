@@ -1,30 +1,38 @@
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
+import {
+  cookieOptions,
+  createOAuthState,
+  getRedirectUri,
+  getSpotifyCredentials,
+  OAUTH_STATE_COOKIE,
+  OAUTH_STATE_MAX_AGE_SECONDS,
+} from "@/lib/spotify-auth";
+import { renderSpotifyAuthPage } from "@/lib/spotify-auth-page";
+
+const SCOPES = "playlist-modify-public playlist-modify-private";
 
 export async function GET(request: NextRequest) {
-  const clientId = process.env.SPOTIFY_CLIENT_ID?.trim();
-  if (!clientId) {
-    return NextResponse.json(
-      { error: "SPOTIFY_CLIENT_ID is not configured." },
-      { status: 500 }
-    );
-  }
+  const credentials = getSpotifyCredentials();
+  if (!credentials) return renderSpotifyAuthPage("not-configured");
 
-  const origin = request.nextUrl.origin.replace("localhost", "127.0.0.1");
-  const redirectUri =
-    process.env.SPOTIFY_REDIRECT_URI?.trim() ||
-    `${origin}/api/spotify/callback`;
-
-  const scopes = ["playlist-modify-public", "playlist-modify-private"].join(" ");
-
+  const state = createOAuthState();
   const params = new URLSearchParams({
-    client_id: clientId,
+    client_id: credentials.clientId,
     response_type: "code",
-    redirect_uri: redirectUri,
-    scope: scopes,
+    redirect_uri: getRedirectUri(request),
+    scope: SCOPES,
+    state,
     show_dialog: "false",
   });
 
-  return NextResponse.redirect(
-    `https://accounts.spotify.com/authorize?${params.toString()}`
+  const response = NextResponse.redirect(
+    `https://accounts.spotify.com/authorize?${params}`,
   );
+  response.headers.set("Cache-Control", "no-store");
+  response.cookies.set(
+    OAUTH_STATE_COOKIE,
+    state,
+    cookieOptions(request, OAUTH_STATE_MAX_AGE_SECONDS),
+  );
+  return response;
 }

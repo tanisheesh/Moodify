@@ -1,44 +1,56 @@
 "use server";
 
+import { z } from "zod";
+import { toUserMessage } from "@/lib/errors";
 import { convertPlaylistFromUrl } from "@/lib/playlist-converter";
-import type {
-  PlaylistConversionResult,
-  ConverterActionResponse,
-} from "@/types/music";
+import { getClientIp, isRateLimited } from "@/lib/rate-limit";
+import type { ConverterActionResponse } from "@/types/music";
 
-export type { PlaylistConversionResult, ConverterActionResponse };
+const RATE_LIMIT = { limit: 6, windowMs: 60_000 };
+const MISSING_URL_MESSAGE =
+  "Please paste a playlist URL from Spotify, YouTube, JioSaavn, or Apple Music.";
+
+const PlaylistUrlSchema = z
+  .string(MISSING_URL_MESSAGE)
+  .trim()
+  .min(1, MISSING_URL_MESSAGE)
+  .max(2000, "That playlist URL is too long.");
 
 export async function convertPlaylistAction(
-  prevState: ConverterActionResponse,
-  formData: FormData
+  _prevState: ConverterActionResponse,
+  formData: FormData,
 ): Promise<ConverterActionResponse> {
-  const rawUrl = formData.get("playlistUrl");
-  const playlistUrl = typeof rawUrl === "string" ? rawUrl.trim() : "";
-
-  if (!playlistUrl) {
+  const input = PlaylistUrlSchema.safeParse(formData.get("playlistUrl"));
+  if (!input.success) {
     return {
       success: false,
-      message:
-        "Please paste a playlist URL from Spotify, YouTube, JioSaavn, or Apple Music.",
+      message: input.error.issues[0]?.message ?? MISSING_URL_MESSAGE,
+      timestamp: Date.now(),
+    };
+  }
+
+  if (isRateLimited(`convert:${await getClientIp()}`, RATE_LIMIT)) {
+    return {
+      success: false,
+      message: "Too many conversions. Please wait a minute and try again.",
       timestamp: Date.now(),
     };
   }
 
   try {
-    const result = await convertPlaylistFromUrl(playlistUrl);
     return {
       success: true,
-      data: result,
+      data: await convertPlaylistFromUrl(input.data),
       timestamp: Date.now(),
     };
   } catch (error) {
-    const errorMessage =
-      error instanceof Error
-        ? error.message
-        : "Failed to convert playlist. Please check the URL and try again.";
     return {
       success: false,
-      message: errorMessage,
+      message: toUserMessage(
+        error,
+        "Failed to convert playlist. Please check the URL and try again.",
+        "convert-playlist",
+      ),
       timestamp: Date.now(),
     };
   }

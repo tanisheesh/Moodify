@@ -1,34 +1,33 @@
-import { clsx, type ClassValue } from "clsx";
+import { type ClassValue, clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const AUDIO_SYNC_EVENT = "moodify:audio-play";
-
-export function broadcastAudioPlay(id: string) {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(
-      new CustomEvent(AUDIO_SYNC_EVENT, { detail: { id } })
-    );
-  }
-}
-
 export const BROWSER_USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
+const HTML_ENTITIES: Record<string, string> = {
+  "&quot;": '"',
+  "&#039;": "'",
+  "&#39;": "'",
+  "&apos;": "'",
+  "&amp;": "&",
+  "&#38;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&nbsp;": " ",
+};
+
+/** Decodes in one pass, so "&amp;lt;" becomes "&lt;" and never "<". */
 export function decodeHtmlEntities(str?: string): string {
   if (!str) return "";
   return str
-    .replace(/&quot;/g, '"')
-    .replace(/&#039;/g, "'")
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&")
-    .replace(/&#38;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
+    .replace(
+      /&(?:quot|#0?39|apos|amp|#38|lt|gt|nbsp);/g,
+      (entity) => HTML_ENTITIES[entity] ?? entity,
+    )
     .replace(/\u00a0/g, " ")
     .trim();
 }

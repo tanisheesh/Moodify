@@ -1,10 +1,4 @@
-import type { z } from "zod";
-
-export type SourcePlatform =
-  | "spotify"
-  | "youtube"
-  | "jiosaavn"
-  | "apple-music";
+export type SourcePlatform = "spotify" | "youtube" | "jiosaavn" | "apple-music";
 
 export interface EnrichedSongMetadata {
   artworkUrl?: string;
@@ -63,7 +57,10 @@ export interface ImportedPlaylistInfo {
   tracks: RawPlaylistTrack[];
 }
 
-export interface ConvertedTrack extends RawPlaylistTrack, EnrichedSongMetadata {}
+export interface ConvertedTrack extends RawPlaylistTrack, EnrichedSongMetadata {
+  /** 1-based position in the source playlist. */
+  position: number;
+}
 
 export interface PlaylistConversionResult {
   source: {
@@ -84,9 +81,9 @@ export interface PlaylistConversionResult {
 export interface RecommendationResult {
   songs: Song[];
   playlists: Playlist[];
-  analysis?: string;
+  analysis: string;
   youtubeQueueUrl?: string;
-  queryContext?: {
+  queryContext: {
     mood: string;
     language: string;
     genres: string[];
@@ -97,7 +94,7 @@ export interface ActionResponse {
   success: boolean;
   message?: string;
   data?: RecommendationResult;
-  errors?: z.core.$ZodIssue[];
+  errors?: { message: string }[];
   timestamp?: number;
 }
 
